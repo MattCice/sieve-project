@@ -83,8 +83,8 @@ about:
     exposes end-to-end CLI commands for preprocessing, training, explainability,
     null baseline calibration, biological validation, ablation comparison, and
     epistasis analysis workflows.
-  license: MIT
-  license_file: documentation/license.md
+  license: GPL-3.0-or-later
+  license_file: LICENSE
   dev_url: https://github.com/lescailab/sieve-project
 
 extra:

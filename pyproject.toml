@@ -7,7 +7,7 @@ name = "sieve"
 dynamic = ["version"]
 description = "Sparse Interpretable Exome Variant Explainer - Deep learning for genetic variant discovery"
 readme = "README.md"
-license = {text = "MIT"}
+license = {text = "GPL-3.0-or-later"}
 requires-python = ">=3.10"
 authors = [
     {name = "Francesco Lescai", email = "francesco.lescai@unipv.it"}
@@ -27,7 +27,7 @@ keywords = [
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
