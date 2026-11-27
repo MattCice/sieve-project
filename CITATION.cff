@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use SIEVE in your research, please cite it as below."
+type: software
+title: "SIEVE: Sparse Interpretable Exome Variant Explainer"
+authors:
+  - family-names: Lescai
+    given-names: Francesco
+version: 1.3.0
+date-released: 2026-07-25
+license: GPL-3.0-or-later
+repository-code: "https://github.com/lescailab/sieve-project"
+keywords:
+  - deep-learning
+  - genomics
+  - variant-discovery
+  - explainability
+  - epistasis
+  - case-control
+  - exome-sequencing

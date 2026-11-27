@@ -4749,7 +4749,9 @@ If you use SIEVE in your research, please cite:
 
 ## License
 
-MIT License - See LICENSE file for details.
+Copyright (C) 2026 Laboratory of Computational Genomics, University of Pavia.
+
+SIEVE is released under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE) for the full text.
 
 ## Appendix A: Model Architecture Details
 

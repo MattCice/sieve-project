@@ -1,7 +1,7 @@
 # SIEVE: Sparse Interpretable Exome Variant Explainer
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: GPL v3+](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 **SIEVE** is a deep learning framework for discovering disease-associated genetic variants from exome sequencing data. Unlike existing methods that rely heavily on pre-computed functional annotations, SIEVE tests whether deep learning can discover variants from genotype patterns alone, enabling identification of associations that prior knowledge may miss.
 
@@ -490,7 +490,9 @@ If you use SIEVE in your research, please cite:
 
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
+Copyright (C) 2026 Laboratory of Computational Genomics, University of Pavia.
+
+SIEVE is released under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE) for the full text.
 
 ## Contributing
 
