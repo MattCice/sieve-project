@@ -112,6 +112,24 @@ def test_sample_missing_from_pc_map_raises(tmp_path):
         _run(tmp_path, data_path, pc_path)
 
 
+def test_pc_headers_are_matched_like_the_training_loader(tmp_path):
+    data_path, pc_path, _ = _write_cohort(tmp_path)
+    reference = _labels_of(_run(tmp_path, data_path, pc_path, seed=3, name='ref.pt'))
+    lines = pc_path.read_text(encoding='utf-8').splitlines()
+    lines[0] = 'sample_id\t' + '\t'.join(f' pc{k + 1} ' for k in range(N_PCS))
+    pc_path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    relabelled = _labels_of(_run(tmp_path, data_path, pc_path, seed=3, name='low.pt'))
+    assert np.array_equal(reference, relabelled)
+
+
+def test_duplicate_sample_in_pc_map_raises(tmp_path):
+    data_path, pc_path, _ = _write_cohort(tmp_path)
+    lines = pc_path.read_text(encoding='utf-8').splitlines()
+    pc_path.write_text('\n'.join(lines + [lines[1]]) + '\n', encoding='utf-8')
+    with pytest.raises(ValueError, match="duplicate sample_id"):
+        _run(tmp_path, data_path, pc_path)
+
+
 def test_single_class_stratum_raises(tmp_path):
     # 20 samples in 10 strata of 2: at most 4 strata can hold both classes.
     data_path, pc_path, labels = _write_cohort(tmp_path, n_samples=20, seed=3)

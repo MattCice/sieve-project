@@ -33,22 +33,16 @@ Author: Francesco Lescai
 """
 
 import argparse
-import hashlib
+import sys
 from pathlib import Path
 from typing import List, Optional
 
 import numpy as np
 import torch
 
-try:
-    from src.data.covariates import compute_file_sha256
-except ImportError:  # script run from a checkout without the package installed
-    def compute_file_sha256(path) -> str:
-        digest = hashlib.sha256()
-        with open(path, 'rb') as handle:
-            for chunk in iter(lambda: handle.read(1024 * 1024), b''):
-                digest.update(chunk)
-        return digest.hexdigest()
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from src.data.covariates import _normalise_pc_columns, compute_file_sha256
 
 
 def _estimate_strata(
@@ -75,11 +69,17 @@ def _estimate_strata(
             f"PC map must contain a 'sample_id' column; got {list(pc_df.columns)}"
         )
     pc_df['sample_id'] = pc_df['sample_id'].astype(str)
+    if pc_df['sample_id'].duplicated().any():
+        duplicated = pc_df.loc[pc_df['sample_id'].duplicated(), 'sample_id'].iloc[0]
+        raise ValueError(f"PC map contains duplicate sample_id entries (e.g. {duplicated!r})")
     pc_df = pc_df.set_index('sample_id')
-    pc_columns = [f'PC{i}' for i in range(1, num_pcs + 1)]
-    missing_columns = [c for c in pc_columns if c not in pc_df.columns]
+    # Same header matching as the training loader (case-insensitive, trimmed),
+    # so any PC map accepted by --pc-map is accepted here.
+    available = _normalise_pc_columns(pc_df.columns)
+    missing_columns = [f'PC{i}' for i in range(1, num_pcs + 1) if i not in available]
     if missing_columns:
         raise ValueError(f"PC map is missing required columns: {missing_columns}")
+    pc_columns = [available[i] for i in range(1, num_pcs + 1)]
 
     missing_samples = [sid for sid in sample_ids if sid not in pc_df.index]
     if missing_samples:
