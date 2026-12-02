@@ -52,6 +52,9 @@
 # Optional:
 #   NULL_DATA=/path/to/permuted.pt \      # Skip permutation step if already generated
 #   EXCLUDE_SEX_CHROMS=1 \                # Pass --exclude-sex-chroms to compare step
+#   STRATIFY_PC_MAP=/path/to/pcs.tsv \   # Permute labels within strata of ancestral
+#   STRATIFY_NUM_PCS=10 \                #   propensity (create_null_baseline.py
+#   N_STRATA=10 \                        #   --stratify-pc-map/--stratify-num-pcs/--n-strata)
 
 set -e  # Exit on error
 
@@ -106,6 +109,9 @@ OUTPUT_BASE="${OUTPUT_BASE:-}"
 NULL_DATA="${NULL_DATA:-}"
 DEVICE="${DEVICE:-cuda}"
 EXCLUDE_SEX_CHROMS="${EXCLUDE_SEX_CHROMS:-0}"
+STRATIFY_PC_MAP="${STRATIFY_PC_MAP:-}"
+STRATIFY_NUM_PCS="${STRATIFY_NUM_PCS:-}"
+N_STRATA="${N_STRATA:-}"
 
 echo "=============================================="
 echo "Null Baseline Attribution Analysis Pipeline"
@@ -328,10 +334,25 @@ else
     else
         echo "[Step 1/4] Creating permuted dataset..."
         mkdir -p "$(dirname "$NULL_DATA")"
-        "$PYTHON" "$REPO_ROOT/scripts/create_null_baseline.py" \
-            --input "$INPUT_DATA" \
-            --output "$NULL_DATA" \
+        NULL_CREATE_CMD=(
+            "$PYTHON" "$REPO_ROOT/scripts/create_null_baseline.py"
+            --input "$INPUT_DATA"
+            --output "$NULL_DATA"
             --seed "$CFG_SEED"
+        )
+        # Forward the ancestry-stratified permutation options only when set
+        if [ -n "$STRATIFY_PC_MAP" ] || [ -n "$STRATIFY_NUM_PCS" ]; then
+            if [ -z "$STRATIFY_PC_MAP" ] || [ -z "$STRATIFY_NUM_PCS" ]; then
+                echo "ERROR: STRATIFY_PC_MAP and STRATIFY_NUM_PCS must be set together."
+                exit 1
+            fi
+            NULL_CREATE_CMD+=(--stratify-pc-map "$STRATIFY_PC_MAP"
+                              --stratify-num-pcs "$STRATIFY_NUM_PCS")
+            if [ -n "$N_STRATA" ]; then
+                NULL_CREATE_CMD+=(--n-strata "$N_STRATA")
+            fi
+        fi
+        "${NULL_CREATE_CMD[@]}"
     fi
 fi
 

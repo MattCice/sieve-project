@@ -435,6 +435,20 @@ python scripts/compare_attributions.py \
 - Better confidence in significance calls
 - Recommended for publication-quality analyses
 
+#### Ancestry-stratified null
+
+Use the ancestry-stratified null whenever principal components enter the classifier head. Labels are then permuted only within quantile bins of PC-based case propensity, which preserves the ancestry-phenotype association and breaks every genotype-phenotype association within ancestry.
+
+```bash
+python scripts/create_null_baseline.py \
+    --input preprocessed.pt \
+    --output preprocessed_NULL_pcstrat.pt \
+    --stratify-pc-map pca_pc_map.tsv \
+    --stratify-num-pcs 10 \
+    --n-strata 10 \
+    --seed 42
+```
+
 ---
 
 ### Running Ablation Experiments
