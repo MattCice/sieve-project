@@ -318,6 +318,11 @@ python scripts/create_null_baseline.py [OPTIONS]
 | `--output-dir` | path | - | Output directory (multiple permutations) |
 | `--n-permutations` | int | 5 | Number of permutations |
 | `--seed` | int | 42 | Random seed (or base seed) |
+| `--stratify-pc-map` | path | - | TSV with `sample_id` and `PC1..PCk` columns (the file passed to `--pc-map` in training). Labels are permuted only within strata of ancestral propensity |
+| `--stratify-num-pcs` | int | - | Number of PCs used to estimate ancestral propensity. Required with `--stratify-pc-map` |
+| `--n-strata` | int | 10 | Quantile bins of ancestral propensity |
+
+`run_null_baseline_analysis.sh` forwards the stratification options when the environment variables `STRATIFY_PC_MAP`, `STRATIFY_NUM_PCS` and `N_STRATA` are set.
 
 **Example (single)**:
 ```bash
@@ -333,6 +338,17 @@ python scripts/create_null_baseline.py \
     --input preprocessed.pt \
     --output-dir null_permutations \
     --n-permutations 5 \
+    --seed 42
+```
+
+**Example (ancestry-stratified)**:
+```bash
+python scripts/create_null_baseline.py \
+    --input preprocessed.pt \
+    --output preprocessed_NULL_pcstrat.pt \
+    --stratify-pc-map pca_pc_map.tsv \
+    --stratify-num-pcs 10 \
+    --n-strata 10 \
     --seed 42
 ```
 

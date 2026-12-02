@@ -36,9 +36,9 @@ fail the build.
 
 <!-- BEGIN GENERATED VERSION -->
 
-**Version**: 1.3.0
+**Version**: 1.4.0
 
-**Last updated**: 2026-07-23
+**Last updated**: 2026-12-02
 
 <!-- END GENERATED VERSION -->
 
@@ -1797,6 +1797,20 @@ python scripts/compare_attributions.py \
 - Better confidence in significance calls
 - Recommended for publication-quality analyses
 
+##### Ancestry-stratified null
+
+Use the ancestry-stratified null whenever principal components enter the classifier head. Labels are then permuted only within quantile bins of PC-based case propensity, which preserves the ancestry-phenotype association and breaks every genotype-phenotype association within ancestry.
+
+```bash
+python scripts/create_null_baseline.py \
+    --input preprocessed.pt \
+    --output preprocessed_NULL_pcstrat.pt \
+    --stratify-pc-map pca_pc_map.tsv \
+    --stratify-num-pcs 10 \
+    --n-strata 10 \
+    --seed 42
+```
+
 ---
 
 #### Running Ablation Experiments
@@ -2424,6 +2438,11 @@ python scripts/create_null_baseline.py [OPTIONS]
 | `--output-dir` | path | - | Output directory (multiple permutations) |
 | `--n-permutations` | int | 5 | Number of permutations |
 | `--seed` | int | 42 | Random seed (or base seed) |
+| `--stratify-pc-map` | path | - | TSV with `sample_id` and `PC1..PCk` columns (the file passed to `--pc-map` in training). Labels are permuted only within strata of ancestral propensity |
+| `--stratify-num-pcs` | int | - | Number of PCs used to estimate ancestral propensity. Required with `--stratify-pc-map` |
+| `--n-strata` | int | 10 | Quantile bins of ancestral propensity |
+
+`run_null_baseline_analysis.sh` forwards the stratification options when the environment variables `STRATIFY_PC_MAP`, `STRATIFY_NUM_PCS` and `N_STRATA` are set.
 
 **Example (single)**:
 ```bash
@@ -2439,6 +2458,17 @@ python scripts/create_null_baseline.py \
     --input preprocessed.pt \
     --output-dir null_permutations \
     --n-permutations 5 \
+    --seed 42
+```
+
+**Example (ancestry-stratified)**:
+```bash
+python scripts/create_null_baseline.py \
+    --input preprocessed.pt \
+    --output preprocessed_NULL_pcstrat.pt \
+    --stratify-pc-map pca_pc_map.tsv \
+    --stratify-num-pcs 10 \
+    --n-strata 10 \
     --seed 42
 ```
 
@@ -4749,9 +4779,20 @@ If you use SIEVE in your research, please cite:
 
 ## License
 
-Copyright (C) 2026 Laboratory of Computational Genomics, University of Pavia.
+Copyright (C) 2026 Laboratory of Computational Genomics, University of Pavia
 
-SIEVE is released under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE) for the full text.
+SIEVE is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+SIEVE is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The full text of the licence is in the
+[LICENSE](https://github.com/lescailab/sieve-project/blob/main/LICENSE) file
+at the root of the repository, and at <https://www.gnu.org/licenses/gpl-3.0>.
 
 ## Appendix A: Model Architecture Details
 

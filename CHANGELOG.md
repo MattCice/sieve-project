@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0]
+
 ### Added
-- `train.py --split-file` reuses the train and validation sample indices of a `fold_info.yaml` in single-split mode, and records the file path and SHA256 in `config.yaml` and `results.yaml`.
-- `train.py --no-chromosome-embedding` builds the chromosome-blind attention of checkpoints trained before PR #85 (no chromosome embedding, no cross-chromosome position-bias row), for like-for-like comparison with those checkpoints only.
+- CodeCarbon energy and emissions tracking for training and explanation (`co2footprint/emissions.csv`).
+- `--split-file` in `train.py` reuses the train and validation partition recorded in a `fold_info.yaml`.
+- `--chromosome-embedding / --no-chromosome-embedding` (default on); the opt-out rebuilds the chromosome-blind architecture of pre-1.2 checkpoints for like-for-like comparison, and loaders rebuild the recorded architecture.
+- Ancestry-stratified null permutation in `create_null_baseline.py` (`--stratify-pc-map`, `--stratify-num-pcs`, `--n-strata`), forwarded by `run_null_baseline_analysis.sh`.
+- Higher-order interaction discovery module (`discover_interactions.py`, `src/explain/higher_order.py`, evaluation scripts).
 
 ### Changed
 - Single-split training builds the chromosome-aware model by default, consistent with cross-validation; `--no-chromosome-embedding` reproduces earlier chromosome-blind checkpoints.
