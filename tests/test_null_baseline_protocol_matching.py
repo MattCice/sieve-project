@@ -136,6 +136,53 @@ def test_single_split_protocol_is_preserved(tmp_path):
     assert "--experiment-dir " + str(Path(env["OUTPUT_BASE"]) / "experiments" / "NULL_BASELINE") in log_text
 
 
+def _single_split_config() -> dict:
+    return {
+        "level": "L3", "latent_dim": 32, "hidden_dim": 64, "num_attention_layers": 1,
+        "num_heads": 2, "chunk_size": 3000, "chunk_overlap": 0,
+        "aggregation_method": "mean", "lr": 1e-5, "lambda_attr": 0.1,
+        "batch_size": 8, "gradient_accumulation_steps": 1, "early_stopping": 5,
+        "epochs": 10, "seed": 42, "genome_build": "GRCh37", "val_split": 0.2,
+    }
+
+
+def _write_null_data(path: Path, metadata: dict) -> None:
+    import torch
+    torch.save({"samples": [], "_null_baseline_metadata": metadata}, path)
+
+
+def test_reused_unrestricted_null_is_rejected_when_stratified_is_requested(tmp_path):
+    wrapper, log_path = _make_python_wrapper(tmp_path)
+    env = os.environ.copy()
+    env.update(_prepare_layout(tmp_path, config=_single_split_config()))
+    null_data = tmp_path / "existing_NULL.pt"
+    _write_null_data(null_data, {"is_null_baseline": True})  # written before 1.4.0
+    pc_map = tmp_path / "pcs.tsv"
+    pc_map.write_text("sample_id\tPC1\nS1\t0.1\n", encoding="utf-8")
+    env.update({"PYTHON": str(wrapper), "NULL_DATA": str(null_data),
+                "STRATIFY_PC_MAP": str(pc_map), "STRATIFY_NUM_PCS": "1"})
+
+    result = subprocess.run(["bash", str(SCRIPT_PATH)], env=env, cwd=REPO_ROOT,
+                            capture_output=True, text=True)
+
+    assert result.returncode != 0
+    assert "does not match the requested design" in result.stderr
+    assert not log_path.exists() or "train.py" not in log_path.read_text(encoding="utf-8")
+
+
+def test_reused_null_with_matching_design_is_accepted(tmp_path):
+    wrapper, log_path = _make_python_wrapper(tmp_path)
+    env = os.environ.copy()
+    env.update(_prepare_layout(tmp_path, config=_single_split_config()))
+    null_data = tmp_path / "existing_NULL.pt"
+    _write_null_data(null_data, {"is_null_baseline": True, "permutation": "unrestricted"})
+    env.update({"PYTHON": str(wrapper), "NULL_DATA": str(null_data)})
+
+    subprocess.run(["bash", str(SCRIPT_PATH)], check=True, env=env, cwd=REPO_ROOT)
+
+    assert "train.py" in log_path.read_text(encoding="utf-8")
+
+
 def test_cv_protocol_uses_best_null_fold(tmp_path):
     wrapper, log_path = _make_python_wrapper(tmp_path)
     env = os.environ.copy()

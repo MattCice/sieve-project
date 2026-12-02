@@ -326,11 +326,13 @@ if [ -n "$NULL_DATA" ]; then
         exit 1
     fi
     echo "[Step 1/4] Using pre-existing permuted dataset: $NULL_DATA"
+    NULL_DATA_REUSED=1
 else
     INPUT_BASENAME="$(basename "$INPUT_DATA" .pt)"
     NULL_DATA="${OUTPUT_BASE}/data/${INPUT_BASENAME}_NULL.pt"
     if [ -f "$NULL_DATA" ]; then
         echo "[Step 1/4] Reusing existing permuted dataset: $NULL_DATA"
+        NULL_DATA_REUSED=1
     else
         echo "[Step 1/4] Creating permuted dataset..."
         mkdir -p "$(dirname "$NULL_DATA")"
@@ -354,6 +356,38 @@ else
         fi
         "${NULL_CREATE_CMD[@]}"
     fi
+fi
+
+# A reused null dataset must have the permutation design requested now;
+# otherwise its labels, and the null model and attributions built on them,
+# would silently belong to a different null.
+if [ "${NULL_DATA_REUSED:-0}" = "1" ]; then
+NULL_DATA="$NULL_DATA" STRATIFY_PC_MAP="$STRATIFY_PC_MAP" STRATIFY_NUM_PCS="$STRATIFY_NUM_PCS" \
+"$PYTHON" -c "
+import os, sys, torch
+sys.path.insert(0, '$REPO_ROOT')
+from src.data.covariates import compute_file_sha256
+
+meta = torch.load(os.environ['NULL_DATA'], weights_only=False).get('_null_baseline_metadata', {})
+found = meta.get('permutation', 'unrestricted')
+pc_map = os.environ['STRATIFY_PC_MAP']
+problems = []
+if pc_map:
+    if found != 'within strata of PC-based case propensity':
+        problems.append(f'permutation is {found!r}, stratified was requested')
+    else:
+        if meta.get('num_pcs') != int(os.environ['STRATIFY_NUM_PCS']):
+            problems.append(f\"num_pcs is {meta.get('num_pcs')}, {os.environ['STRATIFY_NUM_PCS']} was requested\")
+        if meta.get('pc_map_sha256') != compute_file_sha256(pc_map):
+            problems.append('it was built from a different PC map')
+elif found != 'unrestricted':
+    problems.append(f'permutation is {found!r}, unrestricted was requested')
+if problems:
+    print('ERROR: existing null dataset ' + os.environ['NULL_DATA'] + ' does not match the requested design: '
+          + '; '.join(problems) + '. Remove it and the null model and attributions derived from it, '
+          'or use a different OUTPUT_BASE.', file=sys.stderr)
+    sys.exit(1)
+"
 fi
 
 echo ""
