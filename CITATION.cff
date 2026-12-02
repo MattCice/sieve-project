@@ -6,7 +6,7 @@ authors:
   - family-names: Lescai
     given-names: Francesco
 version: 1.4.0
-date-released: 2026-07-25
+date-released: 2026-12-02
 license: GPL-3.0-or-later
 repository-code: "https://github.com/lescailab/sieve-project"
 keywords:
