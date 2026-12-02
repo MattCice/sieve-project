@@ -65,6 +65,11 @@ def run_with_co2_tracking(
             save_to_logger=False,
             save_to_prometheus=False,
             save_to_logfire=False,
+            # A CodeCarbon configuration file can set output_methods or
+            # emissions_endpoint, which override the save_to_* flags; pinning
+            # both keeps measurements in the local CSV only.
+            output_methods=["csv"],
+            emissions_endpoint=False,
             log_level="warning",
         )
     except Exception as error:

@@ -63,6 +63,8 @@ def test_tracking_configures_local_machine_measurement_and_returns_value(tmp_pat
     assert config["save_to_logger"] is False
     assert config["save_to_prometheus"] is False
     assert config["save_to_logfire"] is False
+    assert config["output_methods"] == ["csv"]
+    assert config["emissions_endpoint"] is False
 
 
 def test_operation_exception_is_preserved_and_tracker_stops(tmp_path):
