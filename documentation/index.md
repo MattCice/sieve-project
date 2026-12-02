@@ -2,9 +2,9 @@
 
 <!-- BEGIN GENERATED VERSION -->
 
-**Version**: 1.3.0
+**Version**: 1.4.0
 
-**Last updated**: 2026-07-23
+**Last updated**: 2026-12-02
 
 <!-- END GENERATED VERSION -->
 

@@ -4,7 +4,7 @@
 
 <!-- BEGIN GENERATED COMMAND TABLE -->
 
-Installing SIEVE (`pip install sieve`) provides 24 console
+Installing SIEVE (`pip install sieve`) provides 25 console
 commands. Each is equivalent to running the script it points at, so
 `sieve-train --help` and `python scripts/train.py --help` are the same
 command. The installed form is the one to use from an installed
@@ -20,6 +20,7 @@ This table is generated from `[project.scripts]` in `pyproject.toml` by
 | `sieve-audit-cooccurrence` | `scripts/audit_cooccurrence.py` |
 | `sieve-bootstrap-null-calibration` | `scripts/bootstrap_null_calibration.py` |
 | `sieve-check-sex-balance` | `scripts/check_sex_balance.py` |
+| `sieve-co2-report` | `scripts/co2_report.py` |
 | `sieve-compare-ablation-rankings` | `scripts/compare_ablation_rankings.py` |
 | `sieve-compare-attributions` | `scripts/compare_attributions.py` |
 | `sieve-correct-chrx-bias` | `scripts/correct_chrx_bias.py` |
@@ -184,6 +185,7 @@ python scripts/train.py [OPTIONS]
 | `--num-heads` | int | 4 | Number of attention heads |
 | `--num-attention-layers` | int | 2 | Number of attention layers |
 | `--aggregation-method` | str | mean | Chunk aggregation method [mean, max, attention, logit_mean] |
+| `--chromosome-embedding` / `--no-chromosome-embedding` | flag | on | Chromosome-aware attention (chromosome embedding and cross-chromosome position-bias row). The `--no-` form builds the chromosome-blind attention of checkpoints trained before PR #85, for like-for-like comparison with those checkpoints only |
 
 #### Cross-Validation Options
 
@@ -191,6 +193,7 @@ python scripts/train.py [OPTIONS]
 |--------|------|---------|-------------|
 | `--cv` | int | - | Number of CV folds (if not using val-split) |
 | `--val-split` | float | 0.2 | Validation split ratio |
+| `--split-file` | path | None | `fold_info.yaml` whose train and validation indices define the split (single-split mode only; not with `--cv`) |
 
 #### Output Options
 
@@ -265,6 +268,43 @@ python scripts/explain.py \
 
 ---
 
+### co2_report.py
+
+Training and explainability automatically append one machine-level CodeCarbon
+measurement to `<output-dir>/co2footprint/emissions.csv`. Training places this
+directory below the resolved experiment directory.
+
+```bash
+sieve-co2-report \
+    --input experiments/analysis_a \
+    --input results/explainability \
+    --output-dir results/co2_footprint
+```
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `--input` | file or directory | required | Emissions CSV or directory recursively containing `co2footprint/emissions.csv`; repeatable |
+| `--output-dir` | path | required | Destination for the normalised CSV and Markdown report |
+
+**Outputs**:
+
+- `co2_footprint_runs.csv` - normalised per-run energy, emissions, hardware,
+  location, tracking mode, and source fields
+- `co2_footprint_report.md` - overall and per-stage totals, individual runs,
+  measurement environments, and interpretation caveats
+
+Repeated runs append raw measurements. The report compiler deduplicates rows by
+CodeCarbon run ID when input paths overlap.
+
+CodeCarbon estimates operational CPU, NVIDIA GPU, and RAM usage. Machine-level
+tracking can include unrelated activity on shared hosts, so dedicated compute
+allocations give cleaner estimates. If RAPL or `powermetrics` access is
+unavailable, CodeCarbon may use fallback estimates. Measurements stay in local
+files and are not uploaded to the CodeCarbon API; automatic location resolution
+may still perform a network lookup.
+
+---
+
 ### create_null_baseline.py
 
 ```bash
@@ -278,6 +318,11 @@ python scripts/create_null_baseline.py [OPTIONS]
 | `--output-dir` | path | - | Output directory (multiple permutations) |
 | `--n-permutations` | int | 5 | Number of permutations |
 | `--seed` | int | 42 | Random seed (or base seed) |
+| `--stratify-pc-map` | path | - | TSV with `sample_id` and `PC1..PCk` columns (the file passed to `--pc-map` in training). Labels are permuted only within strata of ancestral propensity |
+| `--stratify-num-pcs` | int | - | Number of PCs used to estimate ancestral propensity. Required with `--stratify-pc-map` |
+| `--n-strata` | int | 10 | Quantile bins of ancestral propensity |
+
+`run_null_baseline_analysis.sh` forwards the stratification options when the environment variables `STRATIFY_PC_MAP`, `STRATIFY_NUM_PCS` and `N_STRATA` are set.
 
 **Example (single)**:
 ```bash
@@ -293,6 +338,17 @@ python scripts/create_null_baseline.py \
     --input preprocessed.pt \
     --output-dir null_permutations \
     --n-permutations 5 \
+    --seed 42
+```
+
+**Example (ancestry-stratified)**:
+```bash
+python scripts/create_null_baseline.py \
+    --input preprocessed.pt \
+    --output preprocessed_NULL_pcstrat.pt \
+    --stratify-pc-map pca_pc_map.tsv \
+    --stratify-num-pcs 10 \
+    --n-strata 10 \
     --seed 42
 ```
 

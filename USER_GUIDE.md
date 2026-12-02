@@ -36,9 +36,9 @@ fail the build.
 
 <!-- BEGIN GENERATED VERSION -->
 
-**Version**: 1.3.0
+**Version**: 1.4.0
 
-**Last updated**: 2026-07-23
+**Last updated**: 2026-12-02
 
 <!-- END GENERATED VERSION -->
 
@@ -217,6 +217,7 @@ sieve --help
 ```
 
 All `sieve-*` commands exposed by the package should be available immediately.
+CodeCarbon is installed from conda-forge as a dependency of the package.
 
 ---
 
@@ -282,6 +283,7 @@ Core packages installed by either route:
 - **scikit-learn** (metrics, preprocessing)
 - **matplotlib** (visualisation)
 - **PyYAML** (configuration)
+- **CodeCarbon** (operational energy and CO2-equivalent estimates)
 
 See `pyproject.toml` for the complete list.
 
@@ -445,6 +447,7 @@ sieve-train \
 - `config.yaml` - Full configuration for reproducibility
 - `fold_*/config.yaml` - Fold-specific config (CV mode)
 - `fold_*/fold_info.yaml` - Fold split metadata and training summary (CV mode)
+- `co2footprint/emissions.csv` - Appended CodeCarbon measurement for each training invocation
 
 **Expected Results**:
 - Validation AUC > 0.6: Model is learning signal
@@ -479,11 +482,36 @@ sieve-explain \
 - `sieve_variant_rankings.csv` - All variants ranked by attribution
 - `sieve_gene_rankings.csv` - Gene-level aggregated scores
 - `sieve_interactions.csv` - High-attention variant pairs
+- `co2footprint/emissions.csv` - Appended CodeCarbon measurement for each explain invocation
 
 **Interpretation**:
 - **High attribution**: Variant strongly influences model prediction
 - **Consistent across samples**: Variant is important for many individuals
 - **Case-enriched**: Variant has higher attribution in cases than controls
+
+---
+
+##### Compile the analysis footprint
+
+After training and explainability, combine their raw measurements into a
+run-level CSV and a human-readable report:
+
+```bash
+sieve-co2-report \
+    --input experiments/analysis_a \
+    --input results/explainability \
+    --output-dir results/co2_footprint
+```
+
+The report contains per-stage and overall runtime, energy, component energy,
+and CO2-equivalent totals. These are operational estimates for CPU, GPU, and
+RAM rather than lifecycle or whole-facility accounting. Machine tracking can
+include unrelated work on shared hosts; use dedicated allocations when
+comparability matters.
+
+The shared `run_with_co2_tracking` helper in `src/co2footprint.py` is the
+extension point for adding the same one-invocation measurement to other
+compute-heavy commands without changing their scientific implementation.
 
 ---
 
@@ -1588,6 +1616,63 @@ python scripts/train.py \
 
 Creates 5 models (one per fold), reports mean ± std performance.
 
+##### Reusing a Recorded Split
+
+`--split-file` trains a single model on the exact partition of an earlier
+cross-validation fold, for example to retrain the selected fold with an
+additional covariate while every other setting stays fixed:
+```bash
+python scripts/train.py \
+    --preprocessed-data preprocessed.pt \
+    --level L3 \
+    --split-file experiments/robust_eval/fold_4/fold_info.yaml \
+    --seed 42 \
+    --pc-map ancestry_pcs.tsv \
+    --num-pcs 10 \
+    --epochs 100 \
+    --experiment-name fold4_with_pcs
+```
+
+The `train_sample_indices` and `val_sample_indices` of the `fold_info.yaml`
+replace the stratified `--val-split` draw. Training stops with an error if the
+two index sets overlap, if together they do not cover every sample in the
+dataset exactly once, or if their sizes differ from `n_train_samples` and
+`n_val_samples` in the file. Case and control counts are not checked, so a
+label-permuted null dataset built from the same samples reuses the same
+split. The option applies to single-split mode only and cannot be combined
+with `--cv`. The absolute path of the file and its SHA256 digest are recorded
+as `split_file` and `split_file_sha256` in `config.yaml` and `results.yaml`.
+
+`run_null_baseline_analysis.sh` does not forward `--split-file`; train the
+matching null model by calling `train.py` directly with the same command and
+`--preprocessed-data` pointing to the permuted `.pt` file.
+
+##### Chromosome-Aware and Chromosome-Blind Attention
+
+Single-split and cross-validation training both build the chromosome-aware
+model by default. Each attention layer adds a learned chromosome embedding to
+the variant embeddings and routes every pair of variants on different
+chromosomes to a dedicated relative-position bias row, so `position_bias`
+has `num_position_buckets + 1` rows.
+
+`--no-chromosome-embedding` builds the chromosome-blind attention of
+checkpoints trained before PR #85: no chromosome embedding, a `position_bias`
+of `num_position_buckets` rows, and chromosome identifiers ignored, so pairs
+on different chromosomes are bucketed by the difference of their coordinates.
+The option reproduces those checkpoints for like-for-like comparison only;
+new analyses use the default. The max-pool padding correction applies in
+both modes.
+
+The choice is recorded as `chromosome_aware` in `config.yaml`, in every
+`fold_*/config.yaml`, and in `results.yaml` or `cv_results.yaml`.
+`explain.py`, `discover_interactions.py` and `validate_epistasis.py` rebuild
+the recorded architecture. For a configuration written before this entry
+existed, the architecture is read from the checkpoint: a `position_bias`
+with `num_position_buckets` rows and no chromosome embedding identifies a
+chromosome-blind model. `run_null_baseline_analysis.sh` passes
+`--no-chromosome-embedding` to the null model when the real configuration
+records `chromosome_aware: false`.
+
 ##### Memory-Efficient Training (Large Datasets)
 
 For datasets with >1000 samples and 5000+ variants per sample:
@@ -1711,6 +1796,20 @@ python scripts/compare_attributions.py \
 - More stable null thresholds
 - Better confidence in significance calls
 - Recommended for publication-quality analyses
+
+##### Ancestry-stratified null
+
+Use the ancestry-stratified null whenever principal components enter the classifier head. Labels are then permuted only within quantile bins of PC-based case propensity, which preserves the ancestry-phenotype association and breaks every genotype-phenotype association within ancestry.
+
+```bash
+python scripts/create_null_baseline.py \
+    --input preprocessed.pt \
+    --output preprocessed_NULL_pcstrat.pt \
+    --stratify-pc-map pca_pc_map.tsv \
+    --stratify-num-pcs 10 \
+    --n-strata 10 \
+    --seed 42
+```
 
 ---
 
@@ -2025,7 +2124,7 @@ conservative by a factor of the test count.
 
 <!-- BEGIN GENERATED COMMAND TABLE -->
 
-Installing SIEVE (`pip install sieve`) provides 24 console
+Installing SIEVE (`pip install sieve`) provides 25 console
 commands. Each is equivalent to running the script it points at, so
 `sieve-train --help` and `python scripts/train.py --help` are the same
 command. The installed form is the one to use from an installed
@@ -2041,6 +2140,7 @@ This table is generated from `[project.scripts]` in `pyproject.toml` by
 | `sieve-audit-cooccurrence` | `scripts/audit_cooccurrence.py` |
 | `sieve-bootstrap-null-calibration` | `scripts/bootstrap_null_calibration.py` |
 | `sieve-check-sex-balance` | `scripts/check_sex_balance.py` |
+| `sieve-co2-report` | `scripts/co2_report.py` |
 | `sieve-compare-ablation-rankings` | `scripts/compare_ablation_rankings.py` |
 | `sieve-compare-attributions` | `scripts/compare_attributions.py` |
 | `sieve-correct-chrx-bias` | `scripts/correct_chrx_bias.py` |
@@ -2205,6 +2305,7 @@ python scripts/train.py [OPTIONS]
 | `--num-heads` | int | 4 | Number of attention heads |
 | `--num-attention-layers` | int | 2 | Number of attention layers |
 | `--aggregation-method` | str | mean | Chunk aggregation method [mean, max, attention, logit_mean] |
+| `--chromosome-embedding` / `--no-chromosome-embedding` | flag | on | Chromosome-aware attention (chromosome embedding and cross-chromosome position-bias row). The `--no-` form builds the chromosome-blind attention of checkpoints trained before PR #85, for like-for-like comparison with those checkpoints only |
 
 ##### Cross-Validation Options
 
@@ -2212,6 +2313,7 @@ python scripts/train.py [OPTIONS]
 |--------|------|---------|-------------|
 | `--cv` | int | - | Number of CV folds (if not using val-split) |
 | `--val-split` | float | 0.2 | Validation split ratio |
+| `--split-file` | path | None | `fold_info.yaml` whose train and validation indices define the split (single-split mode only; not with `--cv`) |
 
 ##### Output Options
 
@@ -2286,6 +2388,43 @@ python scripts/explain.py \
 
 ---
 
+#### co2_report.py
+
+Training and explainability automatically append one machine-level CodeCarbon
+measurement to `<output-dir>/co2footprint/emissions.csv`. Training places this
+directory below the resolved experiment directory.
+
+```bash
+sieve-co2-report \
+    --input experiments/analysis_a \
+    --input results/explainability \
+    --output-dir results/co2_footprint
+```
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `--input` | file or directory | required | Emissions CSV or directory recursively containing `co2footprint/emissions.csv`; repeatable |
+| `--output-dir` | path | required | Destination for the normalised CSV and Markdown report |
+
+**Outputs**:
+
+- `co2_footprint_runs.csv` - normalised per-run energy, emissions, hardware,
+  location, tracking mode, and source fields
+- `co2_footprint_report.md` - overall and per-stage totals, individual runs,
+  measurement environments, and interpretation caveats
+
+Repeated runs append raw measurements. The report compiler deduplicates rows by
+CodeCarbon run ID when input paths overlap.
+
+CodeCarbon estimates operational CPU, NVIDIA GPU, and RAM usage. Machine-level
+tracking can include unrelated activity on shared hosts, so dedicated compute
+allocations give cleaner estimates. If RAPL or `powermetrics` access is
+unavailable, CodeCarbon may use fallback estimates. Measurements stay in local
+files and are not uploaded to the CodeCarbon API; automatic location resolution
+may still perform a network lookup.
+
+---
+
 #### create_null_baseline.py
 
 ```bash
@@ -2299,6 +2438,11 @@ python scripts/create_null_baseline.py [OPTIONS]
 | `--output-dir` | path | - | Output directory (multiple permutations) |
 | `--n-permutations` | int | 5 | Number of permutations |
 | `--seed` | int | 42 | Random seed (or base seed) |
+| `--stratify-pc-map` | path | - | TSV with `sample_id` and `PC1..PCk` columns (the file passed to `--pc-map` in training). Labels are permuted only within strata of ancestral propensity |
+| `--stratify-num-pcs` | int | - | Number of PCs used to estimate ancestral propensity. Required with `--stratify-pc-map` |
+| `--n-strata` | int | 10 | Quantile bins of ancestral propensity |
+
+`run_null_baseline_analysis.sh` forwards the stratification options when the environment variables `STRATIFY_PC_MAP`, `STRATIFY_NUM_PCS` and `N_STRATA` are set.
 
 **Example (single)**:
 ```bash
@@ -2314,6 +2458,17 @@ python scripts/create_null_baseline.py \
     --input preprocessed.pt \
     --output-dir null_permutations \
     --n-permutations 5 \
+    --seed 42
+```
+
+**Example (ancestry-stratified)**:
+```bash
+python scripts/create_null_baseline.py \
+    --input preprocessed.pt \
+    --output preprocessed_NULL_pcstrat.pt \
+    --stratify-pc-map pca_pc_map.tsv \
+    --stratify-num-pcs 10 \
+    --n-strata 10 \
     --seed 42
 ```
 
@@ -4624,9 +4779,20 @@ If you use SIEVE in your research, please cite:
 
 ## License
 
-Copyright (C) 2026 Laboratory of Computational Genomics, University of Pavia.
+Copyright (C) 2026 Laboratory of Computational Genomics, University of Pavia
 
-SIEVE is released under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE) for the full text.
+SIEVE is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+SIEVE is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The full text of the licence is in the
+[LICENSE](https://github.com/lescailab/sieve-project/blob/main/LICENSE) file
+at the root of the repository, and at <https://www.gnu.org/licenses/gpl-3.0>.
 
 ## Appendix A: Model Architecture Details
 

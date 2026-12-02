@@ -19,10 +19,16 @@ jobs:
         include:
           - name: Attention Analysis
             test-file: tests/test_attention_analysis.py
+          - name: Chromosome Embedding
+            test-file: tests/test_chromosome_embedding.py
           - name: Chunked SIEVE Model
             test-file: tests/test_chunked_sieve.py
           - name: Co-occurrence Audit
             test-file: tests/test_cooccurrence_audit.py
+          - name: CO2 Footprint Tracking
+            test-file: tests/test_co2footprint.py
+          - name: CO2 Report
+            test-file: tests/test_co2_report.py
           - name: Epistasis Power Analysis
             test-file: tests/test_epistasis_power.py
           - name: Fold Config Saving
@@ -42,6 +48,10 @@ jobs:
             system-deps: libcurl4-openssl-dev
           - name: Sex Covariate
             test-file: tests/test_sex_covariate.py
+          - name: Split File Reuse
+            test-file: tests/test_split_file.py
+          - name: Stratified Null
+            test-file: tests/test_stratified_null.py
           - name: Utilities
             test-file: tests/test_utilities.py
 

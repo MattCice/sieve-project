@@ -40,6 +40,7 @@ Author: Francesco Lescai
 import argparse
 import gc
 import shutil
+import sys
 from collections import Counter
 from pathlib import Path
 import yaml
@@ -47,6 +48,10 @@ import torch
 from torch.utils.data import DataLoader
 import numpy as np
 
+# Add project root to path
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from src.co2footprint import run_with_co2_tracking
 from src.data.covariates import attach_pc_covariates_to_samples, load_pc_map
 from src.encoding import (
     ChunkedVariantDataset,
@@ -54,7 +59,11 @@ from src.encoding import (
     get_feature_dimension,
     AnnotationLevel
 )
-from src.models.sieve import create_sieve_model, load_state_dict_with_legacy_upgrade
+from src.models.sieve import (
+    create_sieve_model,
+    load_state_dict_with_legacy_upgrade,
+    resolve_chromosome_aware,
+)
 from src.models import ChunkedSIEVEModel
 from src.explain.gradients import IntegratedGradientsExplainer
 from src.explain.attention_analysis import AttentionAnalyzer
@@ -197,13 +206,8 @@ def load_model_and_config(args):
     return config, checkpoint
 
 
-def main():
-    args = parse_args()
-
-    # Create output directory
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
+def _run_explain(args, output_dir: Path) -> None:
+    """Run the existing explainability workload in its prepared output directory."""
     print("="*60)
     print("SIEVE Explainability Analysis")
     print("="*60)
@@ -280,11 +284,14 @@ def main():
     # constructed model matches the checkpoint's tensor shapes.
     config['num_chromosomes'] = dataset.num_chromosomes
 
-    # Load base model
-    base_model = create_sieve_model(config, num_genes=dataset.num_genes)
-
     # Check if checkpoint has chunked model or base model
     state_dict = checkpoint['model_state_dict']
+    # Chromosome-blind checkpoints (trained before the cross-chromosome bias
+    # row) are rebuilt with that architecture rather than padded to the new one.
+    config['chromosome_aware'] = resolve_chromosome_aware(config, state_dict)
+
+    # Load base model
+    base_model = create_sieve_model(config, num_genes=dataset.num_genes)
 
     # Try to detect if this is a chunked model checkpoint
     if any(k.startswith('base_model.') for k in state_dict.keys()):
@@ -822,6 +829,14 @@ def main():
 
     print(f"\nResults saved to {output_dir}")
     print("="*60)
+
+
+def main():
+    """Parse explainability arguments and run the workload with CO2 tracking."""
+    args = parse_args()
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    return run_with_co2_tracking("explain", output_dir, _run_explain, args, output_dir)
 
 
 if __name__ == '__main__':
