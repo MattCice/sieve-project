@@ -50,6 +50,8 @@ jobs:
             test-file: tests/test_sex_covariate.py
           - name: Split File Reuse
             test-file: tests/test_split_file.py
+          - name: Stratified Null
+            test-file: tests/test_stratified_null.py
           - name: Utilities
             test-file: tests/test_utilities.py
 
