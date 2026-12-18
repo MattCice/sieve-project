@@ -14,7 +14,7 @@ Key features:
 
 Author: Francesco Lescai
 """
-# Test test
+
 from typing import Optional, Tuple
 
 import torch
@@ -23,6 +23,13 @@ from torch import Tensor
 
 from src.encoding import relative_position_bucket
 
+import math
+
+import torch.nn.functional as F
+from torch.nn.attention.flex_attention import (
+    flex_attention,
+    create_block_mask,
+)
 
 # Number of variant pairs whose one-hot rows are materialised at once in the
 # backward pass of the bucket-bias lookup. 2**20 pairs keep the temporary
