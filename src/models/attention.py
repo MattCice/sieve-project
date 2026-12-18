@@ -708,7 +708,6 @@ class FlexAttention(nn.Module):
         return output, attn_weights
 
 
-
 class MultiLayerAttention(nn.Module):
     """
     Multiple layers of position-aware attention with residual connections.
@@ -753,20 +752,33 @@ class MultiLayerAttention(nn.Module):
         max_distance: int = 100000,
         num_chromosomes: int = 0,
         chromosome_aware: bool = True,
+        attention_layer: str = "vanilla",
     ):
         super().__init__()
 
         self.num_layers = num_layers
 
+        self.attention_layer = attention_layer
+
+        # Select the attention implementation.
+        if attention_layer == "vanilla":
+            attention_class = PositionAwareSparseAttention
+        elif attention_layer == "flex":
+            attention_class = FlexAttention
+        else:
+            raise ValueError(
+                f"Unknown attention_layer: {attention_layer}. "
+                "Choose 'vanilla' or 'flex'."
+            )
+
         self.attention_layers = nn.ModuleList([
-            PositionAwareSparseAttention(
+            attention_class(
                 latent_dim=latent_dim,
                 num_heads=num_heads,
                 dropout=dropout,
                 num_position_buckets=num_position_buckets,
                 max_distance=max_distance,
                 num_chromosomes=num_chromosomes,
-                chromosome_aware=chromosome_aware,
             )
             for _ in range(num_layers)
         ])
