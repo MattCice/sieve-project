@@ -394,6 +394,321 @@ class PositionAwareSparseAttention(nn.Module):
             return output, None
 
 
+class FlexAttention(nn.Module):
+    """
+    Position-aware multi-head attention implemented with PyTorch FlexAttention.
+
+    Uses the same relative position bucketing strategy as
+    PositionAwareSparseAttention, but computes the positional bias inside
+    score_mod instead of materializing the full attention bias matrix.
+
+    Note:
+        FlexAttention does not implement the same attention-probability
+        dropout as PositionAwareSparseAttention. Here, dropout is applied
+        to the output features instead.
+    """
+
+    def __init__(
+        self,
+        latent_dim: int,
+        num_heads: int = 4,
+        dropout: float = 0.1,
+        num_position_buckets: int = 32,
+        max_distance: int = 100000,
+        num_chromosomes: int = 0,
+    ):
+        super().__init__()
+
+        assert latent_dim % num_heads == 0, (
+            "latent_dim must be divisible by num_heads"
+        )
+
+        if num_position_buckets < 4:
+            raise ValueError("num_position_buckets must be at least 4")
+
+        self.latent_dim = latent_dim
+        self.num_heads = num_heads
+        self.head_dim = latent_dim // num_heads
+
+        self.flex_head_dim = max(16, self.head_dim) # FlexAttention expects head_dim >= 16
+
+        self.num_position_buckets = num_position_buckets
+        self.max_distance = max_distance
+        self.num_chromosomes = num_chromosomes
+
+        # Q, K, V projections
+        self.query = nn.Linear(latent_dim, latent_dim)
+        self.key = nn.Linear(latent_dim, latent_dim)
+        self.value = nn.Linear(latent_dim, latent_dim)
+
+        # Relative position bias.
+        # The extra row is reserved for cross-chromosome pairs.
+        self.position_bias = nn.Embedding(
+            num_position_buckets + 1,
+            num_heads,
+        )
+        nn.init.zeros_(self.position_bias.weight)
+
+        # Optional chromosome embeddings
+        if num_chromosomes > 0:
+            self.chrom_embedding = nn.Embedding(
+                num_chromosomes + 1,
+                latent_dim,
+            )
+            nn.init.zeros_(self.chrom_embedding.weight)
+        else:
+            self.chrom_embedding = None
+
+        self.output_proj = nn.Linear(latent_dim, latent_dim)
+
+        # Feature dropout, applied after output projection.
+        self.output_dropout = nn.Dropout(dropout)
+
+    def _compute_position_bias(
+        self,
+        query_positions: Tensor,
+        key_positions: Tensor,
+        query_chroms: Optional[Tensor] = None,
+        key_chroms: Optional[Tensor] = None,
+    ) -> Tensor:
+        """
+        Compute the full position bias matrix.
+
+        This method is used only when attention weights are requested.
+        """
+        batch_size = query_positions.shape[0]
+
+        buckets = []
+
+        for b in range(batch_size):
+            buckets_b = relative_position_bucket(
+                query_positions[b],
+                key_positions[b],
+                num_buckets=self.num_position_buckets,
+                max_distance=self.max_distance,
+                query_chroms=(
+                    query_chroms[b] if query_chroms is not None else None
+                ),
+                key_chroms=(
+                    key_chroms[b] if key_chroms is not None else None
+                ),
+            )
+
+            buckets.append(buckets_b)
+
+        buckets = torch.stack(buckets, dim=0)
+
+        # [B, Nq, Nk, H] -> [B, H, Nq, Nk]
+        bias = self.position_bias(buckets)
+        return bias.permute(0, 3, 1, 2)
+
+    def _compute_attention_weights(
+        self,
+        Q: Tensor,
+        K: Tensor,
+        positions: Tensor,
+        mask: Optional[Tensor] = None,
+        chrom_ids: Optional[Tensor] = None,
+    ) -> Tensor:
+        """
+        Reconstruct attention weights using a dense computation.
+
+        This is only called when return_attention=True, because FlexAttention
+        does not directly return the attention probability matrix.
+        """
+        scores = torch.matmul(Q, K.transpose(-2, -1))
+        scores = scores * (self.head_dim ** -0.5)
+
+        position_bias = self._compute_position_bias(
+            positions,
+            positions,
+            query_chroms=chrom_ids,
+            key_chroms=chrom_ids,
+        )
+
+        scores = scores + position_bias
+
+        if mask is not None:
+            attn_mask = mask.unsqueeze(1).unsqueeze(2)
+            scores = scores.masked_fill(~attn_mask, float("-inf"))
+
+        weights = torch.softmax(scores, dim=-1)
+
+        # Handle rows where all keys are masked.
+        weights = torch.nan_to_num(weights, nan=0.0)
+
+        return weights
+
+    def forward(
+        self,
+        x: Tensor,
+        positions: Tensor,
+        mask: Optional[Tensor] = None,
+        return_attention: bool = False,
+        chrom_ids: Optional[Tensor] = None,
+    ) -> Tuple[Tensor, Optional[Tensor]]:
+
+        batch_size, num_variants, _ = x.shape
+
+        # Add chromosome embeddings, if configured.
+        if chrom_ids is not None and self.chrom_embedding is not None:
+            x = x + self.chrom_embedding(chrom_ids)
+
+        # Project to Q, K, V.
+        Q = self.query(x)
+        K = self.key(x)
+        V = self.value(x)
+
+        # [B, N, D] -> [B, H, N, head_dim]
+        Q = Q.view(
+            batch_size, num_variants, self.num_heads, self.head_dim
+        ).transpose(1, 2).contiguous()
+
+        K = K.view(
+            batch_size, num_variants, self.num_heads, self.head_dim
+        ).transpose(1, 2).contiguous()
+
+        V = V.view(
+            batch_size, num_variants, self.num_heads, self.head_dim
+        ).transpose(1, 2).contiguous()
+
+        # Pad the last dimension with zeros for FlexAttention.
+        if self.flex_head_dim > self.head_dim:
+            padding = self.flex_head_dim - self.head_dim
+
+            Q = F.pad(Q, (0, padding))
+            K = F.pad(K, (0, padding))
+            V = F.pad(V, (0, padding))
+
+        # Create a block-sparse mask for invalid keys.
+        if mask is not None:
+
+            def mask_mod(batch, head, q_idx, k_idx):
+                return mask[batch, k_idx]
+
+            block_mask = create_block_mask(
+                mask_mod,
+                B=batch_size,
+                H=None,
+                Q_LEN=num_variants,
+                KV_LEN=num_variants,
+                device=x.device,
+            )
+
+        else:
+            block_mask = None
+
+        # Compute constants for relative position bucketing.
+        num_buckets_half = self.num_position_buckets // 2
+        max_exact = num_buckets_half // 2
+
+        if max_exact == 0 or self.max_distance <= max_exact:
+            raise ValueError(
+                "max_distance must be greater than max_exact"
+            )
+
+        log_max_distance = math.log(self.max_distance / max_exact)
+
+        # FlexAttention score modification.
+        #
+        # The function receives scalar tensor indices for a particular
+        # attention score. It computes the positional bias on the fly.
+        def score_mod(score, batch, head, q_idx, k_idx):
+
+            # Relative genomic distance: query position - key position.
+            relative_position = (
+                positions[batch, q_idx]
+                - positions[batch, k_idx]
+            )
+
+            distance = torch.abs(relative_position)
+
+            # Direction determines which half of the buckets is used.
+            direction = (
+                (relative_position > 0).long() * num_buckets_half
+            )
+
+            # Same logarithmic bucketing strategy as relative_position_bucket.
+            distance_safe = distance.clamp(min=1).float()
+
+            log_bucket = max_exact + (
+                torch.log(distance_safe / max_exact)
+                / log_max_distance
+                * (num_buckets_half - max_exact)
+            ).long()
+
+            log_bucket = torch.clamp(
+                log_bucket,
+                max=num_buckets_half - 1,
+            )
+
+            bucket = direction + torch.where(
+                distance < max_exact,
+                distance,
+                log_bucket,
+            )
+
+            # Assign a dedicated bucket to cross-chromosome pairs.
+            if chrom_ids is not None:
+                same_chromosome = (
+                    chrom_ids[batch, q_idx]
+                    == chrom_ids[batch, k_idx]
+                )
+
+                bucket = torch.where(
+                    same_chromosome,
+                    bucket,
+                    torch.full_like(bucket, self.num_position_buckets),
+                )
+
+            # Add the learnable positional bias for this attention head.
+            bias = self.position_bias.weight[bucket, head]
+            score = score + bias
+
+            return score
+
+
+        # Efficient attention computation.
+        attended = flex_attention(
+            Q,
+            K,
+            V,
+            score_mod=score_mod,
+            block_mask=block_mask,
+            scale=self.head_dim ** -0.5,
+        )
+
+        # Remove padded dimensions.
+        attended = attended[..., :self.head_dim]
+
+
+        # [B, H, N, head_dim] -> [B, N, latent_dim]
+        attended = attended.transpose(1, 2).contiguous()
+        attended = attended.view(
+            batch_size,
+            num_variants,
+            self.latent_dim,
+        )
+
+        output = self.output_proj(attended)
+        output = self.output_dropout(output)
+
+        # Compute dense attention weights only when requested.
+        if return_attention:
+            attn_weights = self._compute_attention_weights(
+                Q,
+                K,
+                positions,
+                mask=mask,
+                chrom_ids=chrom_ids,
+            )
+        else:
+            attn_weights = None
+
+        return output, attn_weights
+
+
+
 class MultiLayerAttention(nn.Module):
     """
     Multiple layers of position-aware attention with residual connections.
