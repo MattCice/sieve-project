@@ -498,8 +498,12 @@ class FlexAttention(nn.Module):
 
         buckets = torch.stack(buckets, dim=0)
 
+        bias = _BucketBiasLookup.apply(
+            self.position_bias.weight,
+            buckets
+        )
+
         # [B, Nq, Nk, H] -> [B, H, Nq, Nk]
-        bias = self.position_bias(buckets)
         return bias.permute(0, 3, 1, 2)
 
     def _compute_attention_weights(
