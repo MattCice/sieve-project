@@ -416,6 +416,7 @@ class FlexAttention(nn.Module):
         num_position_buckets: int = 32,
         max_distance: int = 100000,
         num_chromosomes: int = 0,
+        chromosome_aware: bool = True,
     ):
         super().__init__()
 
@@ -434,7 +435,9 @@ class FlexAttention(nn.Module):
 
         self.num_position_buckets = num_position_buckets
         self.max_distance = max_distance
-        self.num_chromosomes = num_chromosomes
+        
+        self.chromosome_aware = chromosome_aware
+        self.num_chromosomes = num_chromosomes if chromosome_aware else 0
 
         # Q, K, V projections
         self.query = nn.Linear(latent_dim, latent_dim)
@@ -443,16 +446,23 @@ class FlexAttention(nn.Module):
 
         # Relative position bias.
         # The extra row is reserved for cross-chromosome pairs.
+        num_bias_rows = (
+            num_position_buckets + 1
+            if chromosome_aware
+            else num_position_buckets
+        )
+
         self.position_bias = nn.Embedding(
-            num_position_buckets + 1,
+            num_bias_rows,
             num_heads,
         )
+
         nn.init.zeros_(self.position_bias.weight)
 
         # Optional chromosome embeddings
-        if num_chromosomes > 0:
+        if self.num_chromosomes > 0:
             self.chrom_embedding = nn.Embedding(
-                num_chromosomes + 1,
+                self.num_chromosomes + 1,
                 latent_dim,
             )
             nn.init.zeros_(self.chrom_embedding.weight)
@@ -554,6 +564,10 @@ class FlexAttention(nn.Module):
 
         batch_size, num_variants, _ = x.shape
 
+        # Ignore chromosome information when chromosome awareness is disabled.
+        if not self.chromosome_aware:
+            chrom_ids = None
+
         # Add chromosome embeddings, if configured.
         if chrom_ids is not None and self.chrom_embedding is not None:
             x = x + self.chrom_embedding(chrom_ids)
@@ -653,7 +667,7 @@ class FlexAttention(nn.Module):
             )
 
             # Assign a dedicated bucket to cross-chromosome pairs.
-            if chrom_ids is not None:
+            if self.chromosome_aware and chrom_ids is not None:
                 same_chromosome = (
                     chrom_ids[batch, q_idx]
                     == chrom_ids[batch, k_idx]
@@ -783,6 +797,7 @@ class MultiLayerAttention(nn.Module):
                 num_position_buckets=num_position_buckets,
                 max_distance=max_distance,
                 num_chromosomes=num_chromosomes,
+                chromosome_aware=chromosome_aware,
             )
             for _ in range(num_layers)
         ])
