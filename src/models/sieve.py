@@ -66,13 +66,19 @@ class SIEVE(nn.Module):
         Chromosome-aware attention with a cross-chromosome position-bias row
         (default: True). False builds the chromosome-blind attention of
         checkpoints trained before that row existed.
+    attention_layer : str
+        Attention implementation to use: 
+        'vanilla' for PositionAwareSparseAttention (default),
+        or 'flex' for FlexAttention.
+
 
     Attributes
     ----------
     variant_encoder : VariantEncoder
         Encodes variant features to latent space
     attention : MultiLayerAttention
-        Position-aware attention layers
+        Position-aware attention layers using the selected implementation
+        ('vanilla' or 'flex').
     gene_aggregator : EfficientGeneAggregator
         Aggregates variants to genes
     classifier : PhenotypeClassifier
