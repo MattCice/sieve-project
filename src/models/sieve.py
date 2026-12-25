@@ -107,6 +107,7 @@ class SIEVE(nn.Module):
         num_chromosomes: int = 0,
         classifier_type: str = 'flatten',
         chromosome_aware: bool = True,
+        attention_layer: str = "vanilla",
     ):
         super().__init__()
 
@@ -136,6 +137,7 @@ class SIEVE(nn.Module):
             max_distance=max_distance,
             num_chromosomes=num_chromosomes,
             chromosome_aware=chromosome_aware,
+            attention_layer=attention_layer,
         )
 
         # 3. Gene aggregation
@@ -371,6 +373,7 @@ def create_sieve_model(
         num_chromosomes=config.get('num_chromosomes', 0),
         classifier_type=config.get('classifier_type', 'flatten'),
         chromosome_aware=config.get('chromosome_aware', True),
+        attention_layer=config.get("attention_layer", "vanilla"),
     )
 
 
