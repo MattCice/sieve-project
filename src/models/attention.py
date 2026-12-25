@@ -802,6 +802,13 @@ class MultiLayerAttention(nn.Module):
             for _ in range(num_layers)
         ])
 
+        # Compile FlexAttention layers only.
+        if attention_layer == "flex":
+            self.attention_layers = nn.ModuleList([
+                torch.compile(layer)
+                for layer in self.attention_layers
+            ])
+
         # Layer norm for each layer
         self.layer_norms = nn.ModuleList([
             nn.LayerNorm(latent_dim)
