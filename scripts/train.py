@@ -101,6 +101,10 @@ def parse_args():
                         help='Number of attention layers')
     parser.add_argument('--hidden-dim', type=int, default=128,
                         help='Hidden dimension in encoder')
+    parser.add_argument('--attention-layer', type=str,
+                        choices=['vanilla', 'flex'], 
+                        default='vanilla',
+                        help="Attention implementation: 'vanilla' or 'flex'.")
 
     # Cross-validation arguments
     parser.add_argument('--cv', '--cv-folds', dest='cv', type=int, default=None,
@@ -227,6 +231,7 @@ def create_model(
     num_chromosomes: int = 0,
     classifier_type: str = 'flatten',
     chromosome_aware: bool = True,
+    attention_layer: str = 'vanilla',
 ) -> ChunkedSIEVEModel:
     """
     Create Chunked SIEVE model for whole-genome processing.
@@ -246,6 +251,7 @@ def create_model(
         num_chromosomes=num_chromosomes,
         classifier_type=classifier_type,
         chromosome_aware=chromosome_aware,
+        attention_layer=attention_layer,
     )
 
     # Wrap in chunked model for whole-genome coverage
@@ -294,6 +300,7 @@ def save_fold_config(
         'aggregation_method': args.aggregation_method,
         'classifier_type': getattr(args, 'classifier_type', 'flatten'),
         'chromosome_aware': getattr(args, 'chromosome_aware', True),
+        'attention_layer': args.attention_layer,
         # Training parameters
         'lr': args.lr,
         'lambda_attr': args.lambda_attr,
@@ -819,6 +826,7 @@ def _run_training(args, output_dir: Path) -> None:
                 num_covariates=num_covariates,
                 **_chromosome_model_kwargs(args, dataset),
                 classifier_type=args.classifier_type,
+                attention_layer=args.attention_layer,
             )
 
             # Create fold checkpoint directory
@@ -952,6 +960,7 @@ def _run_training(args, output_dir: Path) -> None:
             num_covariates=num_covariates,
             **_chromosome_model_kwargs(args, dataset),
             classifier_type=args.classifier_type,
+            attention_layer=args.attention_layer,
         )
 
         # Resolve class weighting for this split
