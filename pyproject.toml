@@ -116,6 +116,7 @@ sieve-bootstrap-null-calibration = "scripts.bootstrap_null_calibration:main"
 sieve-validate-nonlinear-classifier = "scripts.validate_nonlinear_classifier:main"
 sieve-summarize-classifier-comparison = "scripts.summarize_classifier_comparison:main"
 sieve-plot-validation-burden = "scripts.plot_validation_burden:main"
+sieve-attention-performance = "scripts.attention_performance:main"
 
 [project.urls]
 Homepage = "https://github.com/lescailab/dl-exome-img"
